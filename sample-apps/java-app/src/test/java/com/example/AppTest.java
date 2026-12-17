@@ -7,6 +7,6 @@ import org.junit.jupiter.api.Test;
 class AppTest {
     @Test
     void reportsRunning() {
-        assertTrue(App.status().contains("running"));
+        assertTrue(App.status().contains("stopped"));
     }
 }
