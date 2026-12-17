@@ -158,15 +158,21 @@ COMPOSE
 
 cat > "$JDIR/k8s-connect.sh" <<'K'
 #!/usr/bin/env bash
-# Optional: let Jenkins talk to minikube (Jenkins -> Kubernetes demo)
+# Let Jenkins talk to minikube (Jenkins -> Kubernetes). Safe to run again at any time.
 set -euo pipefail
+trap 'echo "k8s-connect FAILED at line $LINENO: Jenkins is NOT connected. Read the error above, then run this script again."' ERR
 cd "$HOME/jenkins"
 minikube status >/dev/null 2>&1 || minikube start
+minikube update-context >/dev/null   # repairs a stale kubectl context after minikube restarts
 kubectl wait --for=condition=Ready node/minikube --timeout=180s
 kubectl config view --flatten --minify --context=minikube > kube/config
 chmod 644 kube/config
 docker network connect minikube jenkins 2>/dev/null || true
-if [ "$(docker inspect -f '{{.State.Running}}' jenkins)" = true ]; then docker exec jenkins kubectl get nodes; fi
+if [ "$(docker inspect -f '{{.State.Running}}' jenkins 2>/dev/null)" = true ]; then
+  docker exec jenkins kubectl get nodes
+else
+  echo "Jenkins is stopped. It uses this connection once started: cd ~/jenkins && docker compose start"
+fi
 echo "Jenkins connected to minikube. Undo with: ~/jenkins/k8s-disconnect.sh"
 K
 cat > "$JDIR/k8s-disconnect.sh" <<'K'

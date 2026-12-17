@@ -45,12 +45,21 @@ pipeline {
     }
     stage('Load') {
       steps {
-        // Copy the image from the VM's Docker into the cluster (like "minikube image load" on Day 3)
-        sh 'docker save $IMAGE | docker exec -i $CLUSTER docker load'
+        // Copy the image from the VM's Docker into the cluster (like "minikube image load" on Day 3).
+        // minikube runs either Docker or containerd inside its node: use whichever is there.
+        sh '''
+          if docker exec $CLUSTER test -S /var/run/docker.sock; then
+            docker save $IMAGE | docker exec -i $CLUSTER docker load
+          else
+            docker save $IMAGE | docker exec -i $CLUSTER ctr -n k8s.io images import -
+          fi
+        '''
       }
     }
     stage('Deploy') {
       steps {
+        // Without a connection kubectl would talk to localhost:8080, which is Jenkins itself: stop with a clear message
+        sh 'kubectl get nodes >/dev/null 2>&1 || { echo "Jenkins cannot reach Kubernetes. On the VM run ~/jenkins/k8s-connect.sh, then build again."; exit 1; }'
         sh 'sed "s/IMAGE_TAG/$BUILD_NUMBER/" sample-apps/capstone/inventory-java.yaml | kubectl apply -f -'
       }
     }

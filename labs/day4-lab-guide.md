@@ -249,6 +249,11 @@ Run one pipeline that takes a commit from your fork, builds and tests it with Ma
 **Prerequisites for this exercise:**
 - Labs 8.3 and 8.4 are done: `inventory-ci` builds your fork, and the test is fixed.
 - Jenkins is running (Lab 8.1, step 2).
+- Your fork has the latest course files. You forked earlier today, and the course repository may have been updated since. Bring your fork up to date:
+  1. Open your fork on GitHub (`github.com/<your-user>/<repository-name>`).
+  2. Under the green **Code** button, the bar says either "This branch is up to date with ..." (nothing to do) or "This branch is ... commits behind ...".
+  3. If it is behind, click **Sync fork**, then **Update branch**. The bar changes to "This branch is up to date" (or "... commits ahead", which counts your own commits from Lab 8.4; that is fine).
+  4. Jenkins builds from your fork, so its next build uses the updated files. Your `inventory-ci` job also starts a build for the update; that is expected.
 
 **Steps:**
 1. Connect Jenkins to the Kubernetes cluster:
@@ -272,7 +277,7 @@ Run one pipeline that takes a commit from your fork, builds and tests it with Ma
    | Checkout | the short commit ID and message, from `git log -1 --oneline` |
    | Build and test | `Tests run: 1, Failures: 0` and `BUILD SUCCESS` |
    | Image | `naming to docker.io/library/inventory-java:<build number>` |
-   | Load | `Loaded image: inventory-java:<build number>` |
+   | Load | `Loaded image: inventory-java:<build number>`, or `docker.io/library/inventory-java:<build number>` and `saved` if your minikube uses containerd |
    | Deploy | `deployment.apps/inventory-java created` and `service/inventory-java created` |
    | Verify | `successfully rolled out`, then `inventory-app 1.0.0 is running` |
 
@@ -317,7 +322,9 @@ A green six-stage pipeline deployed `inventory-java:<build>` as two Pods answeri
 
 **Troubleshooting:**
 - **Load** fails with `No such container: minikube` → minikube is not running. Run `~/jenkins/k8s-connect.sh` again, then **Build Now**.
-- **Deploy** fails with `The connection to the server localhost:8080 was refused` or `couldn't get current server API group list` → Jenkins is not connected to the cluster. Run `~/jenkins/k8s-connect.sh`, then rebuild.
+- **Load** fails with `Cannot connect to the Docker daemon at unix:///var/run/docker.sock` → Your fork has an older capstone Jenkinsfile that only works when minikube runs Docker inside. Update your fork (see the prerequisites of this lab: **Sync fork**, then **Update branch**) and build again.
+- **Deploy** fails with `Jenkins cannot reach Kubernetes`, `failed to download openapi ... Authentication required`, or `couldn't get current server API group list` → Jenkins is not connected to the cluster (kubectl is talking to Jenkins itself on `localhost:8080`). Run `~/jenkins/k8s-connect.sh` and read its output: it must end with the node list (`minikube   Ready`) and `Jenkins connected to minikube.` If it prints `k8s-connect FAILED`, fix the error it shows and run it again. Then click **Build Now**.
+- `k8s-connect.sh` stops without printing `Jenkins connected to minikube.` → You have an older copy of the helper. Get the current one by running the installer again from the repository folder (`git pull`, then `bash sample-apps/jenkins/install-jenkins.sh`; it reuses your password, port and jobs and stops Jenkins at the end), then `cd ~/jenkins && docker compose start` and `~/jenkins/k8s-connect.sh`.
 - **Image** fails with `pull access denied` or a timeout on `eclipse-temurin:25-jre` → The base image could not be downloaded. Run `docker pull eclipse-temurin:25-jre` on the VM, then rebuild; if that fails too, tell the trainer.
 - **Verify** waits and fails with `exceeded its progress deadline` → The new Pods do not start. Run `kubectl get pods -l app=inventory-java` and `kubectl describe pod <pod-name>`, and look at the **Events** at the end. `ErrImageNeverPull` means the Load stage did not run.
 - `curl` prints `Connection refused` → The Service or Pods are not ready yet. Run `kubectl get pods -l app=inventory-java` and wait until both are `Running` and `1/1`.
